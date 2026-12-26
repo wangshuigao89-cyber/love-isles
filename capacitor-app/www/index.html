@@ -1,0 +1,1478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>恋岛 LoveIsles 3D — 悬浮小岛与星河记忆画廊</title>
+<style>
+  :root {
+    --ink: #253041;
+    --ink-sub: #5E6E82;
+    --glass: rgba(255, 255, 255, 0.64);
+    --glass-border: rgba(255, 255, 255, 0.90);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+    overscroll-behavior: none;
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--ink);
+    background:
+      radial-gradient(circle at 16% 16%, rgba(196, 232, 252, 0.95), transparent 48%),
+      radial-gradient(circle at 84% 20%, rgba(253, 220, 235, 0.92), transparent 50%),
+      radial-gradient(circle at 50% 90%, rgba(208, 244, 231, 0.85), transparent 55%),
+      linear-gradient(165deg, #DCEFF8 0%, #EFEBF7 52%, #FCEBF1 100%);
+    user-select: none;
+  }
+
+  /* 主页天空柔雾背景层 */
+  #sky-canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 0;
+  }
+
+  /* 极简悬浮顶栏 */
+  .topbar {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 30;
+    display: flex; align-items: center; gap: 10px;
+    padding: calc(12px + env(safe-area-inset-top)) calc(16px + env(safe-area-inset-right)) 10px calc(16px + env(safe-area-inset-left));
+    pointer-events: none;
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  .topbar > * { pointer-events: auto; }
+  .topbar.hidden { opacity: 0; transform: translateY(-12px); pointer-events: none; }
+
+  .glass-pill {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 9px 17px; border-radius: 999px;
+    background: var(--glass); border: 1.2px solid var(--glass-border);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 28px rgba(37, 48, 65, 0.08), inset 0 1px 1px rgba(255,255,255,0.9);
+    font-size: 14px; font-weight: 700; letter-spacing: 0.2px;
+  }
+  .spacer { flex: 1; }
+  .icon-btn {
+    width: 40px; height: 40px; border-radius: 50%;
+    border: 1.2px solid var(--glass-border);
+    background: rgba(255, 255, 255, 0.70);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 16px; color: var(--ink);
+    box-shadow: 0 6px 18px rgba(37, 48, 65, 0.08);
+    transition: transform .18s ease, background .18s ease, color .18s ease;
+  }
+  .icon-btn:hover { transform: scale(1.07); background: rgba(255, 255, 255, 0.94); }
+  .icon-btn.active { background: #253041; color: #fff; border-color: #253041; }
+
+  /* 3D 岛屿舞台（WebGL 硬件深度画布 + 前后双景深晶莹气泡层） */
+  #home-stage {
+    position: fixed; inset: 0; z-index: 5; overflow: hidden; cursor: grab;
+    touch-action: none;
+    transition: opacity .45s ease, transform .55s cubic-bezier(.22,1,.36,1);
+  }
+  #home-stage.dragging { cursor: grabbing; }
+  #home-stage.hidden {
+    opacity: 0; transform: scale(1.26); pointer-events: none;
+  }
+  #bubble-layer-back {
+    position: absolute; inset: 0; z-index: 5; pointer-events: none;
+  }
+  #island-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    z-index: 10; pointer-events: none;
+  }
+  #bubble-layer-front {
+    position: absolute; inset: 0; z-index: 15; pointer-events: none;
+  }
+
+  /* 精细化虹彩水晶记忆气泡 */
+  .orbit-bubble {
+    position: absolute; left: 0; top: 0; border-radius: 50%;
+    transform-origin: center center; pointer-events: auto;
+    cursor: pointer; will-change: transform, opacity;
+  }
+  .bubble-shell {
+    position: relative; width: 100%; height: 100%; border-radius: 50%;
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border: 1.8px solid rgba(255, 255, 255, 0.92);
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    transition: transform .22s cubic-bezier(.22,1,.36,1), filter .22s ease;
+  }
+  .orbit-bubble:hover .bubble-shell {
+    transform: scale(1.06);
+    filter: brightness(1.05);
+  }
+  .bubble-cover {
+    position: absolute; inset: 10%; width: 80%; height: 80%;
+    border-radius: 50%; object-fit: cover; pointer-events: none;
+    box-shadow: inset 0 0 12px rgba(0,0,0,0.18);
+  }
+  .bubble-scrim {
+    position: absolute; inset: 10%; width: 80%; height: 80%; border-radius: 50%;
+    background: linear-gradient(180deg, rgba(255,255,255,0.05) 38%, rgba(15, 23, 42, 0.56) 100%);
+    pointer-events: none;
+  }
+  /* 双重肥皂泡折射高光弧 */
+  .bubble-gloss {
+    position: absolute; left: 14%; top: 8%; width: 42%; height: 20%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,0.92) 0%, rgba(255,255,255,0.0) 78%);
+    transform: rotate(-24deg); pointer-events: none;
+  }
+  .bubble-gloss-2 {
+    position: absolute; right: 14%; bottom: 11%; width: 26%; height: 12%;
+    border-radius: 50%;
+    background: radial-gradient(ellipse at center, rgba(255,255,255,0.62) 0%, rgba(255,255,255,0.0) 78%);
+    transform: rotate(-24deg); pointer-events: none;
+  }
+  .bubble-rim-glow {
+    position: absolute; inset: 0; border-radius: 50%;
+    box-shadow:
+      inset 0 6px 16px rgba(255, 255, 255, 0.78),
+      inset -6px -10px 20px rgba(216, 180, 248, 0.36),
+      inset 6px -6px 18px rgba(147, 225, 248, 0.36);
+    pointer-events: none;
+  }
+  .bubble-name {
+    position: absolute; left: 10px; right: 10px; bottom: 17%;
+    text-align: center; font-weight: 700; font-size: 12.5px; letter-spacing: 0.3px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    pointer-events: none; color: #253041;
+  }
+  .bubble-name.on-photo { color: #fff; text-shadow: 0 2px 8px rgba(0,0,0,0.65); }
+  .bubble-badge {
+    position: absolute; top: 2px; right: 2px;
+    min-width: 24px; height: 22px; padding: 0 7px; border-radius: 99px;
+    background: rgba(255,255,255,0.96); font-size: 11px; font-weight: 800;
+    color: #253041; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+    border: 1.5px solid #ffffff;
+    pointer-events: none;
+  }
+  .bubble-create-shell {
+    border: 1.8px dashed rgba(82, 98, 118, 0.52) !important;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.72), rgba(255,255,255,0.32)) !important;
+    flex-direction: column; gap: 2px; color: #475569; font-weight: 700; font-size: 12px;
+  }
+
+  .hint-bar {
+    position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 25;
+    padding: 8px 18px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.66); border: 1px solid rgba(255,255,255,0.90);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    font-size: 12px; color: var(--ink-sub); font-weight: 600;
+    white-space: nowrap; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(37, 48, 65, 0.06);
+    transition: opacity .35s ease;
+  }
+  .hint-bar.hidden { opacity: 0; }
+
+  /* ============ 岛屿详情页：深邃星穹 WebGL 3D 舞台 ============ */
+  #detail-view {
+    position: fixed; inset: 0; z-index: 40;
+    display: flex; flex-direction: column;
+    background:
+      radial-gradient(ellipse at 50% 48%, rgba(46, 58, 112, 0.58) 0%, transparent 64%),
+      radial-gradient(circle at 18% 20%, rgba(56, 98, 148, 0.34) 0%, transparent 48%),
+      radial-gradient(circle at 82% 78%, rgba(128, 64, 116, 0.32) 0%, transparent 52%),
+      linear-gradient(165deg, #090E1D 0%, #111830 50%, #18142C 100%);
+    color: #F1F5F9;
+    opacity: 0; transform: scale(0.90); pointer-events: none;
+    transition: opacity .42s ease, transform .48s cubic-bezier(.22,1,.36,1);
+  }
+  #detail-view.open { opacity: 1; transform: scale(1); pointer-events: auto; }
+
+  .detail-header {
+    display: flex; align-items: center; gap: 10px;
+    margin: calc(10px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) 0 calc(14px + env(safe-area-inset-left));
+    padding: 8px 12px; border-radius: 26px;
+    background: rgba(255, 255, 255, 0.11);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
+    z-index: 10;
+  }
+  .detail-header .icon-btn {
+    background: rgba(255, 255, 255, 0.14);
+    border-color: rgba(255, 255, 255, 0.25);
+    color: #F8FAFC;
+  }
+  .detail-header .icon-btn:hover { background: rgba(255, 255, 255, 0.26); }
+  .detail-orb {
+    width: 34px; height: 34px; border-radius: 50%;
+    border: 1.8px solid rgba(255,255,255,0.85);
+    display: flex; align-items: center; justify-content: center; font-size: 15px;
+    box-shadow: 0 0 16px rgba(255,255,255,0.28);
+  }
+  .detail-meta { flex: 1; min-width: 0; }
+  .detail-title { font-weight: 800; font-size: 15.5px; color: #FFFFFF; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .detail-sub { font-size: 11.5px; color: rgba(226, 232, 240, 0.75); }
+
+  /* 3D 画廊模式切换栏（暗夜毛玻璃胶囊） */
+  .mode-bar {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 12px 16px 4px; z-index: 10; flex-wrap: wrap;
+  }
+  .mode-seg {
+    display: inline-flex; padding: 4px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.20);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    gap: 3px;
+  }
+  .mode-btn {
+    border: none; background: transparent; padding: 6px 14px; border-radius: 999px;
+    font: inherit; font-size: 12.5px; font-weight: 700; color: rgba(226, 232, 240, 0.78);
+    cursor: pointer; transition: all .2s ease;
+  }
+  .mode-btn:hover { color: #FFFFFF; }
+  .mode-btn.active {
+    background: rgba(255, 255, 255, 0.92); color: #0F172A;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  }
+  #gallery-auto-btn {
+    width: 34px; height: 34px; font-size: 15px;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.22);
+    color: #F8FAFC;
+  }
+  #gallery-auto-btn.active {
+    background: #7DD3FC; color: #0F172A; border-color: #BAE6FD;
+  }
+
+  /* 统一硬件深度缓冲 WebGL 3D 画廊舞台 */
+  #gallery-stage {
+    position: relative; flex: 1; overflow: hidden; cursor: grab;
+    touch-action: none;
+  }
+  #gallery-stage.dragging { cursor: grabbing; }
+  #gallery-stage.hover-card { cursor: pointer; }
+  #gallery-webgl {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+
+  .g-nav-btn {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 15;
+    width: 44px; height: 44px; border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.26);
+    background: rgba(255, 255, 255, 0.12);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    font-size: 22px; color: #FFFFFF; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+    transition: transform .16s ease, background .16s ease;
+  }
+  .g-nav-btn:hover { transform: translateY(-50%) scale(1.08); background: rgba(255,255,255,0.24); }
+  #g-prev { left: 18px; }
+  #g-next { right: 18px; }
+
+  .empty-overlay {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    text-align: center; color: rgba(226, 232, 240, 0.85); pointer-events: none;
+    display: none;
+  }
+  .empty-overlay.show { display: block; }
+
+  .gallery-footer {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    padding: 8px calc(14px + env(safe-area-inset-right)) calc(18px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left));
+    z-index: 10; flex-wrap: wrap;
+  }
+  .cosmic-hint {
+    display: inline-flex; align-items: center; padding: 8px 15px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.18);
+    backdrop-filter: blur(12px); font-size: 12px; font-weight: 600; color: rgba(226, 232, 240, 0.85);
+  }
+  .fab-pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 11px 22px; border-radius: 999px; border: none; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 800; color: #0F172A;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+    transition: transform .16s ease;
+  }
+  .fab-pill:hover { transform: translateY(-2px) scale(1.03); }
+
+  /* ============ 照片详情 & 零穿模 3D 翻转备注弹窗 ============ */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 70;
+    background: rgba(10, 15, 28, 0.56);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    display: none; align-items: center; justify-content: center; padding: 18px;
+  }
+  .modal-backdrop.open { display: flex; }
+
+  .detail-flip-scene {
+    width: 100%; max-width: 416px; perspective: 1500px; -webkit-perspective: 1500px;
+  }
+  .detail-flip-card {
+    position: relative; width: 100%;
+    transform-style: preserve-3d; -webkit-transform-style: preserve-3d;
+    transition: transform .64s cubic-bezier(.32, 1.2, .38, 1);
+  }
+  .detail-flip-scene.flipped .detail-flip-card { transform: rotateY(180deg); }
+
+  /* 正反面分离 3px Z 偏移，彻底消除旋转过程中的正反面 Z-fighting 穿模闪烁 */
+  .d-face {
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    background: #FDFCFE; color: var(--ink);
+    border-radius: 28px; padding: 16px 16px 20px;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, 0.42);
+    border: 1.5px solid rgba(255, 255, 255, 0.95);
+  }
+  .d-front {
+    transform: rotateY(0deg) translateZ(2px);
+  }
+  .d-back {
+    position: absolute; inset: 0;
+    transform: rotateY(180deg) translateZ(2px);
+    display: flex; flex-direction: column; gap: 10px; overflow-y: auto;
+    pointer-events: none;
+  }
+  .detail-flip-scene.flipped .d-front { pointer-events: none; }
+  .detail-flip-scene.flipped .d-back { pointer-events: auto; }
+
+  .d-photo {
+    width: 100%; max-height: 50vh; object-fit: cover; border-radius: 20px;
+    display: block; cursor: pointer;
+    box-shadow: 0 8px 22px rgba(15, 23, 42, 0.12);
+  }
+  .d-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+  .pill-tag {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 4px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    background: #EFF6FF; color: #334155;
+  }
+  .d-note-box {
+    margin-top: 10px; padding: 12px 14px; border-radius: 16px;
+    background: #F8FAFC; font-size: 13.5px; line-height: 1.6;
+    color: var(--ink); max-height: 120px; overflow-y: auto; white-space: pre-wrap;
+  }
+  .d-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .btn-soft {
+    border: none; border-radius: 999px; padding: 9px 14px; font: inherit;
+    font-size: 12.5px; font-weight: 700; cursor: pointer;
+    background: #F1F5F9; color: var(--ink); transition: transform .14s ease, background .14s ease;
+  }
+  .btn-soft:hover { transform: scale(1.03); }
+  .btn-danger { background: #FEE2E2; color: #DC2626; }
+
+  /* 表单底部抽屉弹窗（浅色温润风格） */
+  .sheet-backdrop { align-items: flex-end; padding: 0; }
+  .sheet {
+    width: 100%; max-width: 480px; background: #FDFBFC; color: var(--ink);
+    border-radius: 28px 28px 0 0; padding: 14px 22px 26px;
+    box-shadow: 0 -12px 42px rgba(0,0,0,0.22); max-height: 90vh; overflow-y: auto;
+  }
+  .sheet .mode-seg { background: #F1F5F9; border-color: rgba(0,0,0,0.06); }
+  .sheet .mode-btn { color: var(--ink-sub); }
+  .sheet .mode-btn.active { background: #FFFFFF; color: var(--ink); box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .sheet-handle { width: 40px; height: 4px; border-radius: 99px; background: rgba(0,0,0,0.14); margin: 0 auto 14px; }
+  .sheet h3 { margin: 0 0 12px; font-size: 18px; }
+  .field-label { font-size: 12px; font-weight: 700; color: var(--ink-sub); margin: 12px 0 6px; display: block; }
+  input[type="text"], input[type="date"], textarea {
+    width: 100%; padding: 11px 13px; border-radius: 15px;
+    border: 1px solid rgba(0,0,0,0.10); background: #fff; font: inherit; font-size: 14px; outline: none; color: var(--ink);
+  }
+  input:focus, textarea:focus { border-color: #7FBCD2; box-shadow: 0 0 0 3px rgba(127,188,210,0.2); }
+  .theme-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 9px; }
+  .theme-opt {
+    padding: 9px 11px; border-radius: 15px; border: 1.5px solid rgba(0,0,0,0.08);
+    background: #fff; cursor: pointer; display: flex; align-items: center; gap: 8px; text-align: left; color: var(--ink);
+  }
+  .theme-opt.active { border-color: #7FBCD2; background: rgba(168,216,234,0.26); }
+  .color-row { display: flex; flex-wrap: wrap; gap: 11px; }
+  .color-dot {
+    width: 32px; height: 32px; border-radius: 50%; border: 2.5px solid #fff; cursor: pointer;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.14);
+  }
+  .color-dot.active { outline: 2.5px solid var(--ink); outline-offset: 1px; }
+  .btn-primary {
+    width: 100%; margin-top: 18px; padding: 13px; border: none; border-radius: 999px;
+    background: #A8D8EA; color: var(--ink); font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+  }
+
+  .toast {
+    position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 99;
+    padding: 10px 20px; border-radius: 999px; background: rgba(20, 28, 44, 0.92);
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #fff; font-size: 13px; font-weight: 600; display: none; pointer-events: none;
+    box-shadow: 0 10px 26px rgba(0,0,0,0.28);
+  }
+  .toast.show { display: block; }
+
+  /* 悬浮在小人两侧外方的 3D 名字气泡标签（避开头顶画架合照） */
+  .char-name-tag {
+    position: absolute; left: 0; top: 0; z-index: 20;
+    padding: 4px 12px; border-radius: 999px;
+    background: rgba(255, 255, 255, 0.80);
+    border: 1.2px solid rgba(255, 255, 255, 0.96);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    box-shadow: 0 5px 14px rgba(37, 48, 65, 0.12);
+    font-size: 12px; font-weight: 700; color: var(--ink);
+    white-space: nowrap; pointer-events: none;
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+</style>
+</head>
+<body>
+  <canvas id="sky-canvas"></canvas>
+
+  <!-- 极简顶栏 -->
+  <header class="topbar" id="home-topbar">
+    <div class="glass-pill">💗 <span id="love-days-text">恋岛 · 第 101 天</span></div>
+    <div class="spacer"></div>
+    <button class="icon-btn" id="avatar-btn" title="自定义小岛情侣形象" onclick="openAvatarModal()">👤</button>
+    <button class="icon-btn" id="auto-rot-btn" title="自动环绕旋转（默认关闭）" onclick="toggleAutoRotate()">⟳</button>
+    <button class="icon-btn" title="重置视角" onclick="resetCamera()">◎</button>
+    <button class="icon-btn" title="设置纪念起始日" onclick="openDateModal()">📅</button>
+    <button class="icon-btn" title="新建记忆气泡" onclick="openIslandModal()">＋</button>
+  </header>
+
+  <!-- 主页：WebGL 3D 悬浮天空小岛 + 环绕虹彩记忆气泡 -->
+  <main id="home-stage">
+    <div id="bubble-layer-back"></div>
+    <canvas id="island-canvas"></canvas>
+    <div id="bubble-layer-front"></div>
+    <div id="name-tag-left" class="char-name-tag"></div>
+    <div id="name-tag-right" class="char-name-tag"></div>
+  </main>
+  <div class="hint-bar" id="home-hint">左右/上下拖拽 360° 旋转小岛 · 滚轮缩放 · 点击环绕气泡进入 3D 星穹相册</div>
+
+  <!-- 岛屿详情页：统一硬件深度缓冲 WebGL 3D 舞台 -->
+  <section id="detail-view">
+    <div class="detail-header">
+      <button class="icon-btn" onclick="closeDetail()" title="返回 3D 小岛">←</button>
+      <div class="detail-orb" id="detail-orb"></div>
+      <div class="detail-meta">
+        <div class="detail-title" id="detail-title"></div>
+        <div class="detail-sub" id="detail-sub"></div>
+      </div>
+      <button class="icon-btn" id="gallery-auto-btn" title="开启/关闭自动旋转（默认关闭）" onclick="toggleGalleryAutoRotate()">⟳</button>
+      <button class="icon-btn" onclick="openIslandModal(activeIslandId)" title="气泡设置 / 切换 3D 展示样式">🎨</button>
+      <button class="icon-btn" onclick="deleteCurrentIsland()" title="删除岛屿">🗑</button>
+    </div>
+
+    <div id="gallery-stage">
+      <canvas id="gallery-webgl"></canvas>
+      <button class="g-nav-btn" id="g-prev" onclick="stepGallery(-1)" title="上一张">‹</button>
+      <button class="g-nav-btn" id="g-next" onclick="stepGallery(1)" title="下一张">›</button>
+      <div class="empty-overlay" id="empty-overlay">
+        <div style="font-size:44px;margin-bottom:10px" id="empty-emoji">🫧</div>
+        <div style="font-weight:700;font-size:16px;color:#fff;margin-bottom:6px">这座记忆泡泡还是空的</div>
+        <div style="font-size:13px">点击下方「＋ 添加照片」点亮专属 3D 星穹画廊</div>
+      </div>
+    </div>
+
+    <div class="gallery-footer">
+      <div class="mode-seg" id="zoom-controls" style="display:none;align-items:center">
+        <button class="mode-btn" onclick="adjustTimelineZoom(-0.20)" title="拉远视角看全局">－</button>
+        <button class="mode-btn" onclick="fitTimelineOverview()" title="一键全景视角">全景</button>
+        <button class="mode-btn" onclick="adjustTimelineZoom(0.20)" title="拉近看细节">＋</button>
+      </div>
+      <span class="cosmic-hint" id="gallery-hint-pill">拖拽旋转预览 · 点击任意 3D 照片查看详情与备注</span>
+      <button class="fab-pill" id="add-photo-fab" onclick="triggerAddPhotos()">＋ 添加照片</button>
+      <input type="file" id="file-input" accept="image/*" multiple hidden onchange="handleFilesPicked(event)" />
+    </div>
+  </section>
+
+  <!-- 点击照片后的详情 & 3D 翻转备注弹窗 -->
+  <div class="modal-backdrop" id="photo-detail-modal" onclick="if(event.target===this) closePhotoDetail()">
+    <div class="detail-flip-scene" id="detail-flip-scene">
+      <div class="detail-flip-card">
+        <!-- 正面 -->
+        <div class="d-face d-front">
+          <img class="d-photo" id="pd-img" alt="记忆照片" onclick="toggleDetailFlip()" />
+          <div class="d-row">
+            <span class="pill-tag" id="pd-date"></span>
+            <span class="pill-tag" id="pd-tag" style="display:none"></span>
+            <span class="spacer"></span>
+            <button class="btn-soft" onclick="closePhotoDetail()">✕</button>
+          </div>
+          <div class="d-note-box" id="pd-note"></div>
+          <div class="d-actions">
+            <button class="btn-soft" style="background:#BAE6FD" onclick="toggleDetailFlip()">✏️ 翻转编辑备注</button>
+            <button class="btn-soft" onclick="detailSetCover()">🫧 设为封面</button>
+            <button class="btn-soft" onclick="detailMovePhoto()">📦 移动</button>
+            <button class="btn-soft btn-danger" onclick="detailDeletePhoto()">🗑</button>
+          </div>
+        </div>
+        <!-- 背面 -->
+        <div class="d-face d-back">
+          <div style="display:flex;align-items:center">
+            <strong style="font-size:16px">记忆背面 · 编辑故事备注</strong>
+            <span class="spacer"></span>
+            <button class="btn-soft" onclick="toggleDetailFlip()">↩ 翻回正面</button>
+          </div>
+          <label class="field-label" style="margin-top:4px">照片故事 / 备注</label>
+          <textarea id="edit-note" rows="5" placeholder="写下这一刻的心情、天气和想说的话…"></textarea>
+          <label class="field-label" style="margin-top:2px">标签（地点 / 心情 / 评分）</label>
+          <input type="text" id="edit-tag" placeholder="例如：海边日落 · 满分开心" />
+          <label class="field-label" style="margin-top:2px">拍摄 / 记录日期</label>
+          <input type="date" id="edit-date" />
+          <div style="display:flex;gap:10px;margin-top:auto">
+            <button class="btn-soft" style="flex:1;padding:12px" onclick="toggleDetailFlip()">取消</button>
+            <button class="btn-soft" style="flex:2;padding:12px;background:#A8D8EA" onclick="savePhotoDetail()">保存备注 ✨</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 新建/编辑岛屿弹窗 -->
+  <div class="modal-backdrop sheet-backdrop" id="island-modal" onclick="if(event.target===this) closeModal('island-modal')">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3 id="island-modal-title">新建记忆气泡</h3>
+      <label class="field-label">岛屿气泡名称</label>
+      <input type="text" id="island-name-input" maxlength="14" placeholder="例如：一起看的海、深夜小酒馆" />
+      <label class="field-label">3D 展示样式</label>
+      <div class="theme-grid" id="gallery-mode-grid"></div>
+      <label class="field-label">岛屿卡片主题风格</label>
+      <div class="theme-grid" id="theme-grid"></div>
+      <label class="field-label">气泡主题色</label>
+      <div class="color-row" id="color-row"></div>
+      <button class="btn-primary" onclick="submitIslandForm()">放飞到小岛周围</button>
+    </div>
+  </div>
+
+  <!-- 恋爱起始日设置 -->
+  <div class="modal-backdrop sheet-backdrop" id="date-modal" onclick="if(event.target===this) closeModal('date-modal')">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3>设置恋爱起始日</h3>
+      <input type="date" id="start-date-input" />
+      <button class="btn-primary" onclick="saveStartDate()">保存纪念日</button>
+    </div>
+  </div>
+
+  <!-- 自定义情侣 AI 形象 & 合照画架弹窗 -->
+  <div class="modal-backdrop sheet-backdrop" id="avatar-modal" onclick="if(event.target===this) closeModal('avatar-modal')">
+    <div class="sheet">
+      <div class="sheet-handle"></div>
+      <h3>岛屿合照画架 & 情侣形象</h3>
+      <div style="padding:12px;border-radius:18px;background:#F8FAFC;border:1px solid rgba(0,0,0,0.06);margin-bottom:14px">
+        <div style="font-size:13px;font-weight:700;margin-bottom:8px">🖼️ 小岛身后拍立得合照画架</div>
+        <div style="display:flex;gap:8px">
+          <button class="btn-soft" style="flex:1;padding:10px;background:#BAE6FD" onclick="document.getElementById('easel-upload').click()">📷 上传情侣合照</button>
+          <button class="btn-soft" id="easel-clear-btn" style="padding:10px;display:none" onclick="clearEaselPhoto()">还原默认</button>
+        </div>
+        <input type="file" id="easel-upload" accept="image/*" hidden onchange="handleEaselUpload(event)" />
+      </div>
+      <div class="mode-seg" style="width:100%;margin-bottom:10px;display:flex">
+        <button class="mode-btn active" id="av-tab-left" style="flex:1" onclick="switchAvatarTab('left')">左侧小人</button>
+        <button class="mode-btn" id="av-tab-right" style="flex:1" onclick="switchAvatarTab('right')">右侧小人</button>
+      </div>
+      <div id="avatar-form-body"></div>
+      <div style="display:flex;gap:10px;margin-top:16px">
+        <button class="btn-soft" style="flex:1;padding:12px" onclick="document.getElementById('avatar-upload').click()">替换单人头像立牌</button>
+        <button class="btn-soft" id="avatar-clear-img" style="padding:12px;display:none" onclick="clearAvatarCustomImg()">还原卡通小人</button>
+      </div>
+      <input type="file" id="avatar-upload" accept="image/*" hidden onchange="handleAvatarUpload(event)" />
+      <button class="btn-primary" onclick="saveAvatarConfig()">保存到 3D 小岛 ✨</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="./native_bridge.js"></script>
+  <script src="./art_generator.js"></script>
+  <script src="./island_webgl.js"></script>
+  <script src="./gallery_webgl.js"></script>
+  <script>
+  const THEMES = {
+    travel: { label: '旅行足迹', sub: '拍立得厚白边', emoji: '✈️' },
+    food: { label: '干饭日记', sub: '暖调奶油手账', emoji: '🍰' },
+    daily: { label: '日常抓拍', sub: '复古齿孔胶片', emoji: '🫧' },
+    milestone: { label: '纪念日高光', sub: '柔樱典藏画册', emoji: '💗' },
+  };
+  const COLORS = ['#A8D8EA','#FFD3B6','#A8E6CF','#F8BBD0','#D4BBDD','#FFAAA5','#B5EAD7','#F3E5AB'];
+
+  let db, islands = [], photos = [], activeIslandId = null, editingIslandId = null, activePhotoId = null;
+  const GALLERY_MODES = [
+    { id: 'ring', label: '3D 旋转圆环', sub: '环绕画廊' },
+    { id: 'coverflow', label: '3D 画扇', sub: '层叠切换' },
+    { id: 'sphere', label: '3D 记忆星球', sub: '星云球面' },
+    { id: 'polaroid', label: '3D 璀璨星河', sub: '星海穿梭' },
+  ];
+  let formTheme = 'travel', formColor = COLORS[0], formGalleryMode = 'ring';
+
+  // 主页 3D 小岛相机状态（默认关闭自动旋转）
+  const cam = {
+    yaw: 0.32, pitch: 0.30,
+    targetYaw: 0.32, targetPitch: 0.30,
+    velYaw: 0, velPitch: 0,
+    zoom: 1.0, targetZoom: 1.0,
+    autoRotate: false,
+    dragging: false,
+    lastX: 0, lastY: 0,
+  };
+  const ORBIT_WORLD_RADIUS = 3.55; // 严格在主岛 + 树木 + 伴飞小岛包络 (<= 2.38) 之外，确保零穿模
+
+  // 详情页 WebGL 3D 画廊状态（默认关闭自动旋转）
+  let galleryMode = 'ring';
+  let gAutoRotate = false;
+  let gAngle = 0, gTargetAngle = 0;
+  let gPitch = 0.08, gTargetPitch = 0.08;
+  let gZoom = 1.0, gTargetZoom = 1.0;
+  let gDragging = false, gMoved = false, gLastX = 0, gLastY = 0;
+
+  // 3D 情侣形象配置
+  const HAIR_STYLES = [
+    { id: 'short', label: '清爽短发' },
+    { id: 'ahoge', label: '元气呆毛' },
+    { id: 'buns', label: '双丸子头' },
+    { id: 'long', label: '温柔长发' },
+    { id: 'ponytail', label: '高马尾' },
+  ];
+  const HAIR_COLORS = ['#3B353E', '#5C4033', '#8B624A', '#D6B08C', '#D8A7B1', '#7A8BA3'];
+  const OUTFIT_COLORS = ['#7CC4FA', '#F9B4C9', '#9BE0C4', '#FDE2A3', '#C9B6E4', '#F3EFEA'];
+  const ACCESSORIES = [
+    { id: 'none', label: '无' },
+    { id: 'beret', label: '贝雷帽' },
+    { id: 'bow', label: '蝴蝶发卡' },
+    { id: 'glasses', label: '细框眼镜' },
+    { id: 'scarf', label: '暖绒围巾' },
+  ];
+  let avatarConfig = {
+    left: { name: '小屿', hair: 'short', hairColor: '#3B353E', outfit: '#7CC4FA', accessory: 'scarf', customImg: null },
+    right: { name: '小岚', hair: 'buns', hairColor: '#5C4033', outfit: '#F9B4C9', accessory: 'bow', customImg: null },
+  };
+  let avatarTab = 'left';
+  let easelPhotoData = null;
+
+  const uuid = () => crypto.randomUUID ? crypto.randomUUID() : 'id-' + Date.now() + '-' + Math.random().toString(16).slice(2);
+  const fmtDate = ms => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}`;
+  };
+  const toInputDate = ms => {
+    const d = new Date(ms);
+    return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+  };
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg; el.classList.add('show');
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+  function hexToRgba(hex, a) {
+    const h = (hex || '#A8D8EA').replace('#','');
+    return `rgba(${parseInt(h.slice(0,2),16)},${parseInt(h.slice(2,4),16)},${parseInt(h.slice(4,6),16)},${a})`;
+  }
+
+  /* ===== 初始化双 WebGL 3D 渲染引擎 ===== */
+  const skyCanvas = document.getElementById('sky-canvas');
+  const skyCtx = skyCanvas.getContext('2d');
+  const islandEngine = new IslandWebGLEngine(document.getElementById('island-canvas'));
+  const galleryEngine = new GalleryWebGLEngine(document.getElementById('gallery-webgl'));
+  let W = 0, H = 0, DPR = 1;
+
+  function resizeAll() {
+    DPR = Math.min(2, window.devicePixelRatio || 1);
+    W = window.innerWidth; H = window.innerHeight;
+    skyCanvas.width = Math.round(W * DPR);
+    skyCanvas.height = Math.round(H * DPR);
+    skyCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    islandEngine.resize(W, H, DPR);
+
+    const gStage = document.getElementById('gallery-stage');
+    const rect = gStage.getBoundingClientRect();
+    galleryEngine.resize(rect.width || W, rect.height || (H - 130), DPR);
+  }
+  window.addEventListener('resize', resizeAll);
+  resizeAll();
+
+  /* ===== IndexedDB 持久化存储与旧版色块示例图自动升级 ===== */
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      const req = indexedDB.open('love_isles_3d_db', 1);
+      req.onupgradeneeded = e => {
+        const d = e.target.result;
+        if (!d.objectStoreNames.contains('islands')) d.createObjectStore('islands', { keyPath: 'id' });
+        if (!d.objectStoreNames.contains('photos')) {
+          const ps = d.createObjectStore('photos', { keyPath: 'id' });
+          ps.createIndex('island_id', 'island_id', { unique: false });
+        }
+        if (!d.objectStoreNames.contains('meta')) d.createObjectStore('meta', { keyPath: 'key' });
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  const dbAll = s => new Promise((r,j) => { const q = db.transaction(s,'readonly').objectStore(s).getAll(); q.onsuccess=()=>r(q.result); q.onerror=()=>j(q.error); });
+  const dbPut = (s,v) => new Promise((r,j) => { const q = db.transaction(s,'readwrite').objectStore(s).put(v); q.onsuccess=()=>r(q.result); q.onerror=()=>j(q.error); });
+  const dbDel = (s,k) => new Promise((r,j) => { const q = db.transaction(s,'readwrite').objectStore(s).delete(k); q.onsuccess=()=>r(); q.onerror=()=>j(q.error); });
+  const dbGet = (s,k) => new Promise((r,j) => { const q = db.transaction(s,'readonly').objectStore(s).get(k); q.onsuccess=()=>r(q.result); q.onerror=()=>j(q.error); });
+
+  const DEMO_SPECS = [
+    { i: 0, scene: 0, t: '橘子海日落', s: '青岛 · 海风很温柔', tag: '海边日落', note: '那天海风吹散了所有疲惫，我们坐在礁石上一直等到星星亮起来。', days: 12 },
+    { i: 0, scene: 1, t: '白色帆船', s: '三亚 · 碧蓝晴空', tag: '出海日记', note: '你笑着说下次还要一起来吹海风，我偷偷记在小岛里了。', days: 26 },
+    { i: 0, scene: 2, t: '捡到的贝壳', s: '沙滩漫步', tag: '小确幸', note: '粉色的那枚放在书桌左边，一抬头就想起那天牵着你的手。', days: 40 },
+    { i: 0, scene: 3, t: '海上朝霞', s: '凌晨 5:30', tag: '一起看日出', note: '第一次为了看日出早起，困得睁不开眼却还是觉得超级幸福。', days: 58 },
+
+    { i: 1, scene: 4, t: '草莓奶油卷', s: '转角甜品店', tag: '满分 5.0', note: '奶油一点也不腻，你把最大的草莓留给了我。', days: 5 },
+    { i: 1, scene: 5, t: '冬日小火锅', s: '热气腾腾', tag: '幸福感爆棚', note: '外面飘着细雨，窗内咕嘟咕嘟冒着热气，幸福就这么简单。', days: 19 },
+    { i: 1, scene: 6, t: '冰美式与可颂', s: '周末早午餐', tag: '慵懒上午', note: '你喝甜的拿铁，我喝冰美式，刚好互补。', days: 34 },
+    { i: 1, scene: 7, t: '夜市小吃街', s: '晚风与烟火气', tag: '深夜放毒', note: '一边走一边分着吃章鱼小丸子，快乐翻倍！', days: 49 },
+
+    { i: 2, scene: 8,  t: '公园晒太阳', s: '微风刚刚好', tag: '周末散步', note: '躺在草坪上看云飘过，什么都不用想的下午真好。', days: 8 },
+    { i: 2, scene: 9,  t: '晚场小电影', s: '第 6 排中间', tag: '片尾彩蛋', note: '散场后压马路回家，影子被路灯拉得很长很长。', days: 22 },
+    { i: 2, scene: 10, t: '晚风骑行', s: '沿河绿道', tag: '运动打卡', note: '你骑在前面回头喊我快一点，空气里全是青草香。', days: 37 },
+    { i: 2, scene: 11, t: '街角暖灯', s: '散步归途', tag: '温柔夜色', note: '路灯亮起来的时候，觉得每一步都很安心。', days: 53 },
+
+    { i: 3, scene: 12, t: '在一起第 100 天', s: '特别的日子', tag: '百日纪念', note: '谢谢你出现在我的世界里，把每一个普通的日子都变得闪闪发光。', days: 1 },
+    { i: 3, scene: 13, t: '第一束花', s: '粉荔枝玫瑰', tag: '心动瞬间', note: '收到花的那一刻心跳快了半拍，花香留了好久好久。', days: 31 },
+    { i: 3, scene: 14, t: '摩天轮最高点', s: '城市星空夜景', tag: '浪漫约定', note: '灯火在脚下闪烁，我们约定每年都要一起回来看一次。', days: 64 },
+    { i: 3, scene: 15, t: '未完待续', s: '关于未来', tag: '一直在一起', note: '往后还有很多座小岛，我们慢慢去填满吧。', days: 90 },
+  ];
+
+  async function seedOrUpgradeDemos() {
+    const existing = await dbAll('islands');
+    const now = Date.now();
+    if (existing.length === 0) {
+      const presets = [
+        { id: uuid(), name: '一起看的海', theme_type: 'travel', color_hex: '#A8D8EA', cover_photo_id: null, created_at: now },
+        { id: uuid(), name: '干饭日记', theme_type: 'food', color_hex: '#FFD3B6', cover_photo_id: null, created_at: now + 1 },
+        { id: uuid(), name: '日常碎碎念', theme_type: 'daily', color_hex: '#A8E6CF', cover_photo_id: null, created_at: now + 2 },
+        { id: uuid(), name: '心动纪念日', theme_type: 'milestone', color_hex: '#F8BBD0', cover_photo_id: null, created_at: now + 3 },
+      ];
+      for (const item of presets) await dbPut('islands', item);
+      for (const d of DEMO_SPECS) {
+        const img = LoveArt.paintScenicMemory(d.scene, d.t, d.s);
+        await dbPut('photos', {
+          id: uuid(), island_id: presets[d.i].id,
+          image_path: img, thumb_path: img,
+          note: d.note, tag: d.tag, taken_at: now - d.days * 86400000
+        });
+      }
+      await dbPut('meta', { key: 'start_date', value: now - 100 * 86400000 });
+      return;
+    }
+
+    // 若浏览器本地存有旧版简陋 SVG Emoji 示例图，自动无损升级为新版精细手绘插画（保留用户自己上传的照片）
+    const allPhotos = await dbAll('photos');
+    let idx = 0;
+    for (const p of allPhotos) {
+      if (typeof p.image_path === 'string' && p.image_path.startsWith('data:image/svg+xml')) {
+        const spec = DEMO_SPECS.find(d => d.tag === p.tag) || DEMO_SPECS[idx % DEMO_SPECS.length];
+        const upgraded = LoveArt.paintScenicMemory(spec.scene, spec.t, spec.s);
+        p.image_path = upgraded;
+        p.thumb_path = upgraded;
+        await dbPut('photos', p);
+        idx++;
+      }
+    }
+  }
+
+  async function loadAll() {
+    islands = (await dbAll('islands')).sort((a,b) => a.created_at - b.created_at);
+    photos = (await dbAll('photos')).sort((a,b) => b.taken_at - a.taken_at);
+    const start = await dbGet('meta', 'start_date');
+    const startMs = start ? start.value : (Date.now() - 100 * 86400000);
+    const days = Math.max(1, Math.floor((Date.now() - startMs) / 86400000) + 1);
+    document.getElementById('love-days-text').textContent = `恋岛 · 第 ${days} 天`;
+
+    const savedAv = await dbGet('meta', 'couple_avatars');
+    if (savedAv && savedAv.value) avatarConfig = savedAv.value;
+    islandEngine.syncPortraits(avatarConfig);
+
+    const savedEasel = await dbGet('meta', 'easel_photo');
+    easelPhotoData = (savedEasel && savedEasel.value) || null;
+    islandEngine.syncEaselPhoto(easelPhotoData);
+    document.getElementById('easel-clear-btn').style.display = easelPhotoData ? 'inline-flex' : 'none';
+
+    rebuildOrbitBubbles();
+    if (activeIslandId) rebuildGallery();
+  }
+
+  function getIslandStats(island) {
+    const list = photos.filter(p => p.island_id === island.id);
+    const cover = list.find(p => p.id === island.cover_photo_id) || list[0] || null;
+    const diameter = 92 + Math.min(20, list.length) / 20 * 28;
+    return { count: list.length, cover, diameter, list };
+  }
+
+  /* ===== 构建围绕 3D 小岛的虹彩水晶气泡 ===== */
+  const orbitItems = [];
+  function rebuildOrbitBubbles() {
+    const back = document.getElementById('bubble-layer-back');
+    const front = document.getElementById('bubble-layer-front');
+    back.innerHTML = ''; front.innerHTML = '';
+    orbitItems.length = 0;
+
+    const total = islands.length + 1;
+    islands.forEach((island, idx) => {
+      const { count, cover, diameter } = getIslandStats(island);
+      const el = document.createElement('div');
+      el.className = 'orbit-bubble';
+      el.style.width = diameter + 'px';
+      el.style.height = diameter + 'px';
+
+      const bg = `radial-gradient(circle at 30% 25%, rgba(255,255,255,0.94) 0%, ${hexToRgba(island.color_hex, 0.48)} 52%, ${hexToRgba(island.color_hex, 0.80)} 100%)`;
+      const shadow = `0 16px 36px ${hexToRgba(island.color_hex, 0.46)}, 0 4px 12px rgba(30,41,59,0.10)`;
+
+      el.innerHTML = `
+        <div class="bubble-shell" style="background:${bg};box-shadow:${shadow}">
+          ${cover ? `<img class="bubble-cover" src="${cover.thumb_path}" alt="${island.name}" /><div class="bubble-scrim"></div>` : `<div style="font-size:32px;margin-bottom:14px">${THEMES[island.theme_type]?.emoji || '🫧'}</div>`}
+          <div class="bubble-gloss"></div>
+          <div class="bubble-gloss-2"></div>
+          <div class="bubble-rim-glow"></div>
+          <div class="bubble-name ${cover ? 'on-photo' : ''}">${island.name}</div>
+        </div>
+        <div class="bubble-badge">${count}</div>
+      `;
+      el.addEventListener('click', e => {
+        e.stopPropagation();
+        if (!didStageMove) openDetail(island.id);
+      });
+      el.addEventListener('contextmenu', e => { e.preventDefault(); openIslandModal(island.id); });
+
+      orbitItems.push({
+        id: island.id, el,
+        baseAngle: (idx / total) * Math.PI * 2,
+        yWorld: (idx % 2 === 0 ? 1 : -1) * 0.16,
+        diameter, phase: idx * 1.4,
+      });
+    });
+
+    const createEl = document.createElement('div');
+    createEl.className = 'orbit-bubble';
+    createEl.style.width = '86px'; createEl.style.height = '86px';
+    createEl.innerHTML = `<div class="bubble-shell bubble-create-shell"><span style="font-size:24px;line-height:1">＋</span><span>新建岛屿</span></div>`;
+    createEl.addEventListener('click', e => {
+      e.stopPropagation();
+      if (!didStageMove) openIslandModal();
+    });
+    orbitItems.push({
+      id: '__create__', el: createEl,
+      baseAngle: (islands.length / total) * Math.PI * 2,
+      yWorld: 0.05, diameter: 86, phase: 3.1,
+    });
+  }
+
+  /* ===== 主页柔和天空微光背景 + 双 WebGL 帧循环 ===== */
+  const skyMotes = Array.from({ length: 32 }, () => ({
+    x: Math.random(), y: Math.random(), r: 1.4 + Math.random() * 3.8,
+    p: Math.random() * Math.PI * 2, s: 0.35 + Math.random() * 0.75,
+    dx: 10 + Math.random() * 18, dy: 10 + Math.random() * 18,
+  }));
+
+  let rafId = null;
+  let appVisible = true;
+  document.addEventListener('visibilitychange', () => {
+    appVisible = !document.hidden;
+    if (appVisible && rafId === null) rafId = requestAnimationFrame(renderLoop);
+  });
+
+  function renderLoop(ts) {
+    if (!appVisible) { rafId = null; return; }
+    const t = ts * 0.001;
+
+    if (!activeIslandId) {
+      // 主页相机惯性与可选自动旋转
+      if (cam.autoRotate && !cam.dragging) {
+        cam.targetYaw += 0.0032;
+      } else if (!cam.dragging) {
+        cam.targetYaw += cam.velYaw;
+        cam.targetPitch = Math.max(-0.18, Math.min(0.88, cam.targetPitch + cam.velPitch));
+        cam.velYaw *= 0.91;
+        cam.velPitch *= 0.91;
+      }
+      cam.yaw += (cam.targetYaw - cam.yaw) * 0.12;
+      cam.pitch += (cam.targetPitch - cam.pitch) * 0.12;
+      cam.zoom += (cam.targetZoom - cam.zoom) * 0.12;
+
+      // 背景柔雾光尘
+      skyCtx.clearRect(0, 0, W, H);
+      for (const st of skyMotes) {
+        const px = st.x * W + Math.sin(t * 0.32 * st.s + st.p) * st.dx;
+        const py = st.y * H + Math.cos(t * 0.32 * st.s + st.p) * st.dy;
+        const a = 0.28 + 0.34 * Math.sin(t * 1.1 + st.p);
+        skyCtx.fillStyle = `rgba(255,255,255,${a.toFixed(2)})`;
+        skyCtx.beginPath(); skyCtx.arc(px, py, st.r, 0, Math.PI * 2); skyCtx.fill();
+      }
+
+      // WebGL 硬件深度缓冲渲染 3D 悬浮小岛与 3D 情侣
+      islandEngine.render(t, cam, avatarConfig, ORBIT_WORLD_RADIUS);
+
+      // 同步投影外圈 3D 记忆气泡（精确相机空间前后分层，零碰撞零穿模）
+      const backLayer = document.getElementById('bubble-layer-back');
+      const frontLayer = document.getElementById('bubble-layer-front');
+      for (const item of orbitItems) {
+        const wx = Math.cos(item.baseAngle) * ORBIT_WORLD_RADIUS;
+        const wz = Math.sin(item.baseAngle) * ORBIT_WORLD_RADIUS;
+        const wy = item.yWorld + Math.sin(t * 1.45 + item.phase) * 0.09;
+        const pr = islandEngine.projectBubble(wx, wy, wz);
+
+        const targetLayer = pr.isFront ? frontLayer : backLayer;
+        if (item.el.parentElement !== targetLayer) targetLayer.appendChild(item.el);
+
+        const s = Math.max(0.55, Math.min(1.22, pr.scale));
+        const op = pr.depthDelta < -0.5 ? Math.max(0.54, 1 + (pr.depthDelta + 0.5) * 0.12) : 1;
+        item.el.style.transform = `translate3d(${(pr.x - item.diameter * 0.5).toFixed(1)}px, ${(pr.y - item.diameter * 0.5).toFixed(1)}px, 0) scale(${s.toFixed(3)})`;
+        item.el.style.opacity = op.toFixed(3);
+        item.el.style.zIndex = String(Math.round(500 + pr.depthDelta * 80));
+      }
+
+      // 同步投影小人两侧外方的名字标签（避开头顶身后的拍立得合照）
+      [['left', -0.68], ['right', 0.68]].forEach(([side, wx]) => {
+        const tagEl = document.getElementById('name-tag-' + side);
+        if (!tagEl) return;
+        const label = (avatarConfig[side]?.name || '').trim();
+        if (!label) { tagEl.style.opacity = '0'; return; }
+        if (tagEl.textContent !== label) tagEl.textContent = label;
+        const wy = 0.28 + Math.sin(t * 1.9 + (side === 'left' ? 0 : 1.1)) * 0.025;
+        const pr = islandEngine.projectBubble(wx, wy, 0.34);
+        const s = Math.max(0.68, Math.min(1.08, pr.scale * 0.92));
+        const op = pr.depthDelta > -0.8 ? 1 : Math.max(0, 1 + (pr.depthDelta + 0.8) * 1.2);
+        tagEl.style.transform = `translate3d(${(pr.x).toFixed(1)}px, ${(pr.y).toFixed(1)}px, 0) translate(-50%, -50%) scale(${s.toFixed(3)})`;
+        tagEl.style.opacity = op.toFixed(3);
+      });
+    } else {
+      // 详情页：WebGL 3D 星河 / 记忆星球 / 圆环 / 画扇
+      if (gAutoRotate && !gDragging) {
+        if (galleryMode === 'polaroid') gTargetPitch += 0.0045;
+        else if (galleryMode === 'ring' || galleryMode === 'sphere') gTargetAngle += 0.0040;
+      }
+      gAngle += (gTargetAngle - gAngle) * 0.12;
+      gPitch += (gTargetPitch - gPitch) * 0.12;
+      gZoom += (gTargetZoom - gZoom) * 0.12;
+
+      galleryEngine.render(galleryMode, t, gAngle, gPitch, gZoom);
+    }
+
+    rafId = requestAnimationFrame(renderLoop);
+  }
+
+  /* ===== 主页交互控制 ===== */
+  const homeStage = document.getElementById('home-stage');
+  let didStageMove = false;
+
+  // 手机端双指捏合缩放辅助函数（主页小岛 & 3D 画廊共用）
+  const homePointers = new Map();
+  let homePinchDist = 0;
+
+  homeStage.addEventListener('pointerdown', e => {
+    homePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (homePointers.size === 2) {
+      const [p1, p2] = Array.from(homePointers.values());
+      homePinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      cam.dragging = false;
+      didStageMove = true;
+      return;
+    }
+    cam.dragging = true;
+    didStageMove = false;
+    cam.lastX = e.clientX; cam.lastY = e.clientY;
+    cam.velYaw = 0; cam.velPitch = 0;
+    homeStage.classList.add('dragging');
+  });
+  window.addEventListener('pointermove', e => {
+    if (homePointers.has(e.pointerId)) {
+      homePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (homePointers.size === 2 && !activeIslandId) {
+      const [p1, p2] = Array.from(homePointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (homePinchDist > 10) {
+        const delta = (dist - homePinchDist) * 0.0042;
+        cam.targetZoom = Math.max(0.68, Math.min(1.48, cam.targetZoom + delta));
+      }
+      homePinchDist = dist;
+      return;
+    }
+    if (!cam.dragging) return;
+    const dx = e.clientX - cam.lastX;
+    const dy = e.clientY - cam.lastY;
+    if (Math.abs(dx) + Math.abs(dy) > 3) didStageMove = true;
+    cam.lastX = e.clientX; cam.lastY = e.clientY;
+    cam.targetYaw -= dx * 0.0075;
+    cam.targetPitch = Math.max(-0.18, Math.min(0.88, cam.targetPitch + dy * 0.0055));
+    cam.velYaw = -dx * 0.0032;
+    cam.velPitch = dy * 0.0022;
+  });
+  const endHomePtr = (e) => {
+    homePointers.delete(e.pointerId);
+    if (homePointers.size < 2) homePinchDist = 0;
+    cam.dragging = false;
+    homeStage.classList.remove('dragging');
+  };
+  window.addEventListener('pointerup', endHomePtr);
+  window.addEventListener('pointercancel', endHomePtr);
+  homeStage.addEventListener('wheel', e => {
+    e.preventDefault();
+    cam.targetZoom = Math.max(0.68, Math.min(1.48, cam.targetZoom + (e.deltaY < 0 ? 0.08 : -0.08)));
+  }, { passive: false });
+
+  function toggleAutoRotate() {
+    cam.autoRotate = !cam.autoRotate;
+    document.getElementById('auto-rot-btn').classList.toggle('active', cam.autoRotate);
+    showToast(cam.autoRotate ? '已开启小岛自动环绕旋转' : '已关闭小岛自动旋转');
+  }
+  function resetCamera() {
+    cam.targetYaw = 0.32; cam.targetPitch = 0.30; cam.targetZoom = 1.0;
+  }
+
+  /* ===== 详情页 3D 画廊交互与精确 3D 射线拾取 ===== */
+  function openDetail(islandId) {
+    if (window.LoveNative) LoveNative.haptic('light');
+    activeIslandId = islandId;
+    const island = islands.find(i => i.id === islandId);
+    const savedMode = (island && island.gallery_mode) || 'ring';
+    gAngle = 0; gTargetAngle = 0; gPitch = 0.12; gTargetPitch = 0.12; gZoom = 1.0; gTargetZoom = 1.0;
+    document.getElementById('home-stage').classList.add('hidden');
+    document.getElementById('home-topbar').classList.add('hidden');
+    document.getElementById('home-hint').classList.add('hidden');
+    document.getElementById('detail-view').classList.add('open');
+    resizeAll();
+    rebuildGallery();
+    setGalleryMode(savedMode);
+  }
+  function closeDetail() {
+    if (window.LoveNative) LoveNative.haptic('light');
+    activeIslandId = null;
+    galleryEngine.clearPhotos(); // 离开详情页主动释放 GPU 贴图显存，保障手机长期运行顺畅
+    document.getElementById('detail-view').classList.remove('open');
+    document.getElementById('home-stage').classList.remove('hidden');
+    document.getElementById('home-topbar').classList.remove('hidden');
+    document.getElementById('home-hint').classList.remove('hidden');
+  }
+
+  function setGalleryMode(mode) {
+    galleryMode = mode;
+    document.querySelectorAll('.mode-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
+    const zc = document.getElementById('zoom-controls');
+    const hp = document.getElementById('gallery-hint-pill');
+    if (mode === 'polaroid') {
+      zc.style.display = 'inline-flex';
+      hp.textContent = '左右漫游星河 · 上下绕银河公转 · 滚轮缩放全景';
+      fitTimelineOverview();
+    } else if (mode === 'sphere') {
+      zc.style.display = 'inline-flex';
+      hp.textContent = '360° 拖拽旋转记忆星球 · 滚轮缩放 · 点击照片查看故事';
+      gTargetAngle = 0; gTargetPitch = 0.16; gTargetZoom = 1.0;
+    } else {
+      zc.style.display = 'none';
+      hp.textContent = '左右拖拽旋转预览 · 点击照片查看详情与编辑备注';
+      gTargetAngle = 0; gTargetPitch = 0; gTargetZoom = 1.0;
+    }
+  }
+
+  function toggleGalleryAutoRotate() {
+    gAutoRotate = !gAutoRotate;
+    document.getElementById('gallery-auto-btn').classList.toggle('active', gAutoRotate);
+    showToast(gAutoRotate ? '已开启画廊自动旋转' : '已关闭画廊自动旋转');
+  }
+
+  function adjustTimelineZoom(delta) {
+    gTargetZoom = Math.max(0.28, Math.min(1.55, gTargetZoom + delta));
+  }
+  function fitTimelineOverview() {
+    const island = islands.find(i => i.id === activeIslandId);
+    const n = island ? getIslandStats(island).count : 4;
+    if (galleryMode === 'sphere') {
+      gTargetZoom = 1.0; gTargetAngle = 0; gTargetPitch = 0.16;
+      return;
+    }
+    gTargetZoom = Math.max(0.32, Math.min(1.0, 5.2 / Math.max(4, n)));
+    gTargetAngle = Math.max(0, (n - 1) * 0.5);
+    gTargetPitch = 0.15;
+  }
+
+  function rebuildGallery() {
+    const island = islands.find(i => i.id === activeIslandId);
+    if (!island) return closeDetail();
+    const { count, list } = getIslandStats(island);
+    const tMeta = THEMES[island.theme_type] || THEMES.daily;
+    document.getElementById('detail-orb').style.background = island.color_hex;
+    document.getElementById('detail-orb').textContent = tMeta.emoji;
+    document.getElementById('detail-title').textContent = island.name;
+    document.getElementById('detail-sub').textContent = `${tMeta.label} · ${count} 张记忆`;
+    document.getElementById('add-photo-fab').style.background = island.color_hex;
+
+    const emptyEl = document.getElementById('empty-overlay');
+    document.getElementById('empty-emoji').textContent = tMeta.emoji;
+    emptyEl.classList.toggle('show', list.length === 0);
+
+    galleryEngine.setPhotos(list, island, fmtDate);
+  }
+
+  function stepGallery(dir) {
+    const n = galleryEngine.cards.length;
+    if (!n) return;
+    if (galleryMode === 'coverflow') {
+      gTargetAngle = Math.max(0, Math.min(n - 1, Math.round(gTargetAngle) + dir));
+    } else if (galleryMode === 'polaroid') {
+      gTargetAngle = Math.max(-0.5, Math.min(n - 0.5, gTargetAngle + dir * 1.0));
+    } else {
+      gTargetAngle += dir * ((Math.PI * 2) / n);
+    }
+  }
+
+  const gStage = document.getElementById('gallery-stage');
+  const gPointers = new Map();
+  let gPinchDist = 0;
+
+  gStage.addEventListener('pointerdown', e => {
+    if (e.target.closest('.g-nav-btn')) return;
+    gPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (gPointers.size === 2) {
+      const [p1, p2] = Array.from(gPointers.values());
+      gPinchDist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      gDragging = false; gMoved = true;
+      return;
+    }
+    gDragging = true; gMoved = false;
+    gLastX = e.clientX; gLastY = e.clientY;
+    gStage.classList.add('dragging');
+  });
+  window.addEventListener('pointermove', e => {
+    if (gPointers.has(e.pointerId)) {
+      gPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    }
+    if (gPointers.size === 2 && activeIslandId) {
+      const [p1, p2] = Array.from(gPointers.values());
+      const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
+      if (gPinchDist > 10 && (galleryMode === 'polaroid' || galleryMode === 'sphere')) {
+        adjustTimelineZoom((dist - gPinchDist) * 0.0042);
+      }
+      gPinchDist = dist;
+      return;
+    }
+    if (activeIslandId && !gDragging) {
+      const hit = galleryEngine.pickCard(e.clientX, e.clientY);
+      galleryEngine.hoveredId = hit;
+      gStage.classList.toggle('hover-card', !!hit);
+    }
+    if (!gDragging) return;
+    const dx = e.clientX - gLastX;
+    const dy = e.clientY - gLastY;
+    if (Math.abs(dx) + Math.abs(dy) > 4) gMoved = true;
+    gLastX = e.clientX; gLastY = e.clientY;
+
+    const n = Math.max(1, galleryEngine.cards.length);
+    if (galleryMode === 'coverflow') {
+      gTargetAngle = Math.max(-0.15, Math.min(n - 0.85, gTargetAngle - dx * 0.0065));
+    } else if (galleryMode === 'sphere') {
+      gTargetAngle += dx * 0.0075;
+      gTargetPitch = Math.max(-1.25, Math.min(1.25, gTargetPitch + dy * 0.0065));
+    } else if (galleryMode === 'polaroid') {
+      gTargetAngle = Math.max(-0.8, Math.min(n - 0.2, gTargetAngle - (dx * 0.007) / Math.max(0.35, gZoom)));
+      gTargetPitch -= dy * 0.0085;
+    } else {
+      gTargetAngle -= dx * 0.007;
+    }
+  });
+  window.addEventListener('pointerup', e => {
+    gPointers.delete(e.pointerId);
+    if (gPointers.size < 2) gPinchDist = 0;
+    if (gDragging) {
+      const wasClick = !gMoved;
+      gDragging = false;
+      gStage.classList.remove('dragging');
+      if (wasClick && activeIslandId && !e.target.closest('.g-nav-btn')) {
+        const hitId = galleryEngine.pickCard(e.clientX, e.clientY);
+        if (hitId) openPhotoDetail(hitId);
+      }
+    }
+  });
+  window.addEventListener('pointercancel', e => {
+    gPointers.delete(e.pointerId);
+    if (gPointers.size < 2) gPinchDist = 0;
+    gDragging = false;
+    gStage.classList.remove('dragging');
+  });
+  gStage.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (galleryMode === 'polaroid' || galleryMode === 'sphere') {
+      adjustTimelineZoom(e.deltaY < 0 ? 0.10 : -0.10);
+    } else {
+      stepGallery(e.deltaY > 0 ? 1 : -1);
+    }
+  }, { passive: false });
+
+  /* ===== 照片详情查看 & 零穿模 3D 翻转编辑备注 ===== */
+  function openPhotoDetail(photoId) {
+    activePhotoId = photoId;
+    const p = photos.find(x => x.id === photoId);
+    if (!p) return;
+    document.getElementById('detail-flip-scene').classList.remove('flipped');
+    document.getElementById('pd-img').src = p.image_path;
+    document.getElementById('pd-date').textContent = '📅 ' + fmtDate(p.taken_at);
+    const tagEl = document.getElementById('pd-tag');
+    if (p.tag) { tagEl.textContent = '#' + p.tag; tagEl.style.display = 'inline-flex'; }
+    else { tagEl.style.display = 'none'; }
+    document.getElementById('pd-note').textContent = p.note || '还没有写下备注，点击「翻转编辑备注」记下这一刻的故事吧 ✨';
+
+    document.getElementById('edit-note').value = p.note || '';
+    document.getElementById('edit-tag').value = p.tag || '';
+    document.getElementById('edit-date').value = toInputDate(p.taken_at);
+    document.getElementById('photo-detail-modal').classList.add('open');
+  }
+  function closePhotoDetail() {
+    document.getElementById('photo-detail-modal').classList.remove('open');
+  }
+  function toggleDetailFlip() {
+    document.getElementById('detail-flip-scene').classList.toggle('flipped');
+  }
+  async function savePhotoDetail() {
+    const p = photos.find(x => x.id === activePhotoId);
+    if (!p) return;
+    p.note = document.getElementById('edit-note').value.trim();
+    p.tag = document.getElementById('edit-tag').value.trim() || null;
+    const dv = document.getElementById('edit-date').value;
+    if (dv) p.taken_at = new Date(dv + 'T12:00:00').getTime();
+    await dbPut('photos', p);
+    await loadAll();
+    openPhotoDetail(p.id);
+    showToast('备注已保存到本地小岛 ✨');
+  }
+  async function detailSetCover() {
+    const island = islands.find(i => i.id === activeIslandId);
+    if (!island || !activePhotoId) return;
+    island.cover_photo_id = activePhotoId;
+    await dbPut('islands', island);
+    showToast('已设为岛屿气泡封面 🫧');
+    await loadAll();
+  }
+  async function detailMovePhoto() {
+    const targets = islands.filter(i => i.id !== activeIslandId);
+    if (!targets.length) return showToast('暂无其他岛屿可移动');
+    const names = targets.map((t, i) => `${i + 1}. ${t.name}`).join('\n');
+    const pick = prompt('输入目标岛屿序号：\n' + names);
+    const target = targets[parseInt(pick, 10) - 1];
+    if (!target) return;
+    const p = photos.find(x => x.id === activePhotoId);
+    if (!p) return;
+    p.island_id = target.id;
+    await dbPut('photos', p);
+    closePhotoDetail();
+    showToast(`已移动到「${target.name}」`);
+    await loadAll();
+  }
+  async function detailDeletePhoto() {
+    if (!confirm('删除后无法恢复，确定移出这座岛屿吗？')) return;
+    await dbDel('photos', activePhotoId);
+    closePhotoDetail();
+    await loadAll();
+  }
+
+  /* ===== 批量导入照片（原生 App 自动走系统相册与本地文件系统，浏览器自动走 FileReader + IndexedDB） ===== */
+  async function triggerAddPhotos() {
+    if (!activeIslandId) return;
+    if (window.LoveNative && LoveNative.isNative) {
+      const urls = await LoveNative.pickNativePhotos();
+      if (urls === null) {
+        document.getElementById('file-input').click();
+        return;
+      }
+      if (!urls.length) return;
+      await persistPickedDataUrls(urls);
+      return;
+    }
+    document.getElementById('file-input').click();
+  }
+
+  async function persistPickedDataUrls(dataUrls) {
+    for (const origUrl of dataUrls) {
+      const id = uuid();
+      const thumbUrl = await makeThumbnail(origUrl, 640);
+      const savedOrig = window.LoveNative ? await LoveNative.persistImage(origUrl, `${id}_orig.jpg`) : origUrl;
+      const savedThumb = window.LoveNative ? await LoveNative.persistImage(thumbUrl, `${id}_thumb.jpg`) : thumbUrl;
+      await dbPut('photos', {
+        id, island_id: activeIslandId,
+        image_path: savedOrig, thumb_path: savedThumb,
+        note: '', tag: null, taken_at: Date.now(),
+      });
+    }
+    if (window.LoveNative) LoveNative.haptic('medium');
+    showToast(`已收纳 ${dataUrls.length} 张照片到 3D 画廊 🫧`);
+    await loadAll();
+  }
+
+  async function handleFilesPicked(e) {
+    const files = Array.from(e.target.files || []);
+    e.target.value = '';
+    if (!files.length || !activeIslandId) return;
+    const urls = [];
+    for (const file of files) {
+      const origUrl = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); });
+      urls.push(origUrl);
+    }
+    await persistPickedDataUrls(urls);
+  }
+  const makeThumbnail = (dataUrl, maxDim) => new Promise(res => {
+    const img = new Image();
+    img.onload = () => {
+      let w = img.width, h = img.height;
+      if (w > h && w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; }
+      else if (h >= w && h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; }
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      res(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => res(dataUrl);
+    img.src = dataUrl;
+  });
+
+  /* ===== 岛屿弹窗、纪念日与 3D 情侣形象自定义 ===== */
+  function openModal(id) { document.getElementById(id).classList.add('open'); }
+  function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+  function openIslandModal(id = null) {
+    editingIslandId = id;
+    const ex = id ? islands.find(i => i.id === id) : null;
+    document.getElementById('island-modal-title').textContent = ex ? '气泡设置' : '新建记忆气泡';
+    document.getElementById('island-name-input').value = ex ? ex.name : '';
+    formTheme = ex ? ex.theme_type : 'travel';
+    formColor = ex ? ex.color_hex : COLORS[0];
+    formGalleryMode = ex ? (ex.gallery_mode || 'ring') : 'ring';
+    renderIslandModalChoices();
+    openModal('island-modal');
+  }
+  function renderIslandModalChoices() {
+    document.getElementById('gallery-mode-grid').innerHTML = GALLERY_MODES.map(m => `
+      <button type="button" class="theme-opt ${formGalleryMode===m.id?'active':''}" onclick="formGalleryMode='${m.id}';renderIslandModalChoices()">
+        <div><div style="font-weight:700;font-size:13px">${m.label}</div><div style="font-size:10px;color:var(--ink-sub)">${m.sub}</div></div>
+      </button>`).join('');
+    document.getElementById('theme-grid').innerHTML = Object.entries(THEMES).map(([k,v]) => `
+      <button type="button" class="theme-opt ${formTheme===k?'active':''}" onclick="formTheme='${k}';renderIslandModalChoices()">
+        <span style="font-size:20px">${v.emoji}</span>
+        <div><div style="font-weight:700;font-size:13px">${v.label}</div><div style="font-size:10px;color:var(--ink-sub)">${v.sub}</div></div>
+      </button>`).join('');
+    document.getElementById('color-row').innerHTML = COLORS.map(c =>
+      `<div class="color-dot ${formColor===c?'active':''}" style="background:${c}" onclick="formColor='${c}';renderIslandModalChoices()"></div>`
+    ).join('');
+  }
+  async function submitIslandForm() {
+    const name = document.getElementById('island-name-input').value.trim();
+    if (!name) return showToast('给气泡起个名字吧 🫧');
+    if (editingIslandId) {
+      const ex = islands.find(i => i.id === editingIslandId);
+      Object.assign(ex, { name, theme_type: formTheme, color_hex: formColor, gallery_mode: formGalleryMode });
+      await dbPut('islands', ex);
+      if (activeIslandId === editingIslandId) setGalleryMode(formGalleryMode);
+    } else {
+      await dbPut('islands', {
+        id: uuid(), name, theme_type: formTheme, color_hex: formColor, gallery_mode: formGalleryMode,
+        cover_photo_id: null, created_at: Date.now(),
+      });
+    }
+    closeModal('island-modal');
+    await loadAll();
+  }
+  async function deleteCurrentIsland() {
+    const island = islands.find(i => i.id === activeIslandId);
+    if (!island) return;
+    if (!confirm(`确定要删除「${island.name}」吗？岛内照片也会一并移除。`)) return;
+    for (const p of photos.filter(x => x.island_id === island.id)) await dbDel('photos', p.id);
+    await dbDel('islands', island.id);
+    closeDetail();
+    await loadAll();
+  }
+  async function openDateModal() {
+    const start = await dbGet('meta', 'start_date');
+    document.getElementById('start-date-input').value = toInputDate(start ? start.value : Date.now() - 100 * 86400000);
+    openModal('date-modal');
+  }
+  async function saveStartDate() {
+    const val = document.getElementById('start-date-input').value;
+    if (!val) return;
+    await dbPut('meta', { key: 'start_date', value: new Date(val + 'T00:00:00').getTime() });
+    closeModal('date-modal');
+    await loadAll();
+  }
+
+  function openAvatarModal() {
+    avatarTab = 'left';
+    document.getElementById('av-tab-left').classList.add('active');
+    document.getElementById('av-tab-right').classList.remove('active');
+    renderAvatarForm();
+    openModal('avatar-modal');
+  }
+  function switchAvatarTab(side) {
+    avatarTab = side;
+    document.getElementById('av-tab-left').classList.toggle('active', side === 'left');
+    document.getElementById('av-tab-right').classList.toggle('active', side === 'right');
+    renderAvatarForm();
+  }
+  function renderAvatarForm() {
+    const c = avatarConfig[avatarTab];
+    document.getElementById('avatar-clear-img').style.display = c.customImg ? 'inline-flex' : 'none';
+    document.getElementById('avatar-form-body').innerHTML = `
+      <label class="field-label">小人名字 / 昵称</label>
+      <input type="text" maxlength="8" value="${(c.name || '').replace(/"/g, '&quot;')}" placeholder="输入 TA 的专属昵称" oninput="avatarConfig[avatarTab].name=this.value" />
+      <label class="field-label">3D 发型</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${HAIR_STYLES.map(h => `<button type="button" class="btn-soft" style="background:${c.hair===h.id?'#A8D8EA':'#F1F5F9'}" onclick="avatarConfig[avatarTab].hair='${h.id}';renderAvatarForm()">${h.label}</button>`).join('')}
+      </div>
+      <label class="field-label">发色</label>
+      <div class="color-row">
+        ${HAIR_COLORS.map(hc => `<div class="color-dot ${c.hairColor===hc?'active':''}" style="background:${hc}" onclick="avatarConfig[avatarTab].hairColor='${hc}';renderAvatarForm()"></div>`).join('')}
+      </div>
+      <label class="field-label">穿搭主色</label>
+      <div class="color-row">
+        ${OUTFIT_COLORS.map(oc => `<div class="color-dot ${c.outfit===oc?'active':''}" style="background:${oc}" onclick="avatarConfig[avatarTab].outfit='${oc}';renderAvatarForm()"></div>`).join('')}
+      </div>
+      <label class="field-label">立体配饰</label>
+      <div style="display:flex;flex-wrap:wrap;gap:8px">
+        ${ACCESSORIES.map(a => `<button type="button" class="btn-soft" style="background:${c.accessory===a.id?'#F8BBD0':'#F1F5F9'}" onclick="avatarConfig[avatarTab].accessory='${a.id}';renderAvatarForm()">${a.label}</button>`).join('')}
+      </div>
+    `;
+  }
+  async function handleEaselUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); });
+    easelPhotoData = await makeThumbnail(raw, 640);
+    await dbPut('meta', { key: 'easel_photo', value: easelPhotoData });
+    islandEngine.syncEaselPhoto(easelPhotoData);
+    document.getElementById('easel-clear-btn').style.display = 'inline-flex';
+    showToast('拍立得合照已摆上小岛画架 💗');
+  }
+  async function clearEaselPhoto() {
+    easelPhotoData = null;
+    await dbPut('meta', { key: 'easel_photo', value: null });
+    islandEngine.syncEaselPhoto(null);
+    document.getElementById('easel-clear-btn').style.display = 'none';
+    showToast('已还原默认画架插画');
+  }
+
+  async function handleAvatarUpload(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const raw = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(file); });
+    const thumb = await makeThumbnail(raw, 256);
+    avatarConfig[avatarTab].customImg = thumb;
+    islandEngine.syncPortraits(avatarConfig);
+    renderAvatarForm();
+    showToast('已预览自定义照片立绘，点击保存生效 ✨');
+  }
+  function clearAvatarCustomImg() {
+    avatarConfig[avatarTab].customImg = null;
+    islandEngine.syncPortraits(avatarConfig);
+    renderAvatarForm();
+  }
+  async function saveAvatarConfig() {
+    await dbPut('meta', { key: 'couple_avatars', value: avatarConfig });
+    islandEngine.syncPortraits(avatarConfig);
+    closeModal('avatar-modal');
+    showToast('3D 情侣形象已更新到小岛 💗');
+  }
+
+  /* ===== 启动 ===== */
+  (async function init() {
+    if (window.LoveNative) await LoveNative.initNativeChrome();
+    document.getElementById('auto-rot-btn').classList.toggle('active', cam.autoRotate);
+    document.getElementById('gallery-auto-btn').classList.toggle('active', gAutoRotate);
+    db = await openDB();
+    await seedOrUpgradeDemos();
+    await loadAll();
+    rafId = requestAnimationFrame(renderLoop);
+  })();
+  </script>
+</body>
+</html>
