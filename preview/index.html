@@ -437,7 +437,6 @@
     <div id="name-tag-left" class="char-name-tag"></div>
     <div id="name-tag-right" class="char-name-tag"></div>
   </main>
-  <div class="hint-bar" id="home-hint">左右/上下拖拽 360° 旋转小岛 · 滚轮缩放 · 点击环绕气泡进入 3D 星穹相册</div>
 
   <!-- 岛屿详情页：统一硬件深度缓冲 WebGL 3D 舞台 -->
   <section id="detail-view">
@@ -470,7 +469,6 @@
         <button class="mode-btn" onclick="fitTimelineOverview()" title="一键全景视角">全景</button>
         <button class="mode-btn" onclick="adjustTimelineZoom(0.20)" title="拉近看细节">＋</button>
       </div>
-      <span class="cosmic-hint" id="gallery-hint-pill">拖拽旋转预览 · 点击任意 3D 照片查看详情与备注</span>
       <button class="fab-pill" id="add-photo-fab" onclick="triggerAddPhotos()">＋ 添加照片</button>
       <input type="file" id="file-input" accept="image/*" multiple hidden onchange="handleFilesPicked(event)" />
     </div>
@@ -1023,7 +1021,6 @@
     gAngle = 0; gTargetAngle = 0; gPitch = 0.12; gTargetPitch = 0.12; gZoom = 1.0; gTargetZoom = 1.0;
     document.getElementById('home-stage').classList.add('hidden');
     document.getElementById('home-topbar').classList.add('hidden');
-    document.getElementById('home-hint').classList.add('hidden');
     document.getElementById('detail-view').classList.add('open');
     resizeAll();
     rebuildGallery();
@@ -1036,25 +1033,20 @@
     document.getElementById('detail-view').classList.remove('open');
     document.getElementById('home-stage').classList.remove('hidden');
     document.getElementById('home-topbar').classList.remove('hidden');
-    document.getElementById('home-hint').classList.remove('hidden');
   }
 
   function setGalleryMode(mode) {
     galleryMode = mode;
     document.querySelectorAll('.mode-btn[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode === mode));
     const zc = document.getElementById('zoom-controls');
-    const hp = document.getElementById('gallery-hint-pill');
     if (mode === 'polaroid') {
       zc.style.display = 'inline-flex';
-      hp.textContent = '左右漫游星河 · 上下绕银河公转 · 滚轮缩放全景';
       fitTimelineOverview();
     } else if (mode === 'sphere') {
       zc.style.display = 'inline-flex';
-      hp.textContent = '360° 拖拽旋转记忆星球 · 滚轮缩放 · 点击照片查看故事';
       gTargetAngle = 0; gTargetPitch = 0.16; gTargetZoom = 1.0;
     } else {
       zc.style.display = 'none';
-      hp.textContent = '左右拖拽旋转预览 · 点击照片查看详情与编辑备注';
       gTargetAngle = 0; gTargetPitch = 0; gTargetZoom = 1.0;
     }
   }

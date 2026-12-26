@@ -19,7 +19,10 @@
     try {
       if (plugins.StatusBar) {
         await plugins.StatusBar.setOverlaysWebView({ overlay: true });
-        await plugins.StatusBar.setStyle({ style: 'LIGHT' });
+        await plugins.StatusBar.hide();
+      }
+      if (screen && screen.orientation && typeof screen.orientation.lock === 'function') {
+        screen.orientation.lock('landscape').catch(() => {});
       }
       if (plugins.SplashScreen) {
         setTimeout(() => plugins.SplashScreen.hide().catch(() => {}), 300);
